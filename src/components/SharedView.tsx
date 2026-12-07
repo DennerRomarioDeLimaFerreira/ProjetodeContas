@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
+  Clock,
   CreditCard as CreditCardIcon,
   Edit2,
   Edit3,
@@ -895,7 +896,46 @@ export const SharedView: React.FC<SharedViewProps> = ({
                       </div>
                     </td>
                     <td className="py-3 px-4 text-right font-bold text-white">
-                      {formatCurrency(tx.amount)}
+                      <div
+                        className={
+                          tx.paymentMethod !== 'credit_card' && tx.isPaid
+                            ? 'text-emerald-300'
+                            : 'text-white'
+                        }
+                      >
+                        {formatCurrency(tx.amount)}
+                      </div>
+                      {tx.paymentMethod !== 'credit_card' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateTransaction({ ...tx, isPaid: !tx.isPaid })
+                          }
+                          aria-pressed={tx.isPaid}
+                          title={
+                            tx.isPaid
+                              ? 'Quitado — clique para marcar como pendente'
+                              : 'Marcar como quitado'
+                          }
+                          className={`mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold transition ${
+                            tx.isPaid
+                              ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30'
+                              : 'bg-slate-950 border-amber-500/40 text-amber-300 hover:bg-emerald-500/15 hover:border-emerald-500/40 hover:text-emerald-300'
+                          }`}
+                        >
+                          {tx.isPaid ? (
+                            <>
+                              <CheckCircle2 className="w-3 h-3" />
+                              Quitado
+                            </>
+                          ) : (
+                            <>
+                              <Clock className="w-3 h-3" />
+                              Quitar
+                            </>
+                          )}
+                        </button>
+                      )}
                     </td>
                     {members.map((m) => (
                       <td

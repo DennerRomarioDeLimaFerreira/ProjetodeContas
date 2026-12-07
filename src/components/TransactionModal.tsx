@@ -463,7 +463,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         beneficiaryId: effectiveBeneficiary,
         customSplits,
         isRecurring,
-        isPaid: paymentMethod === 'credit_card' ? isPaid : true,
+        isPaid,
       };
       onSaveTransactions([updated], { replaceTxId: editingTransaction.id });
       onClose();
@@ -926,7 +926,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                           className="accent-emerald-500 w-4 h-4 rounded"
                         />
                         <span className="text-xs text-slate-300 font-medium">
-                          {isPaid ? '✓ Já está pago' : '⏳ Pendente (A vencer)'}
+                          {isPaid ? '✓ Quitado (Já pago)' : '⏳ Pendente (A vencer)'}
                         </span>
                       </label>
                     </div>

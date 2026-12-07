@@ -740,13 +740,13 @@ export const CardsView: React.FC<CardsViewProps> = ({
 
             <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
               <span className="text-xs text-slate-400 flex items-center gap-1.5 text-emerald-400">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Total Já Pago
+                <CheckCircle2 className="w-3.5 h-3.5" /> Total Quitado
               </span>
               <div className="text-xl font-bold text-emerald-300 mt-1">
                 {formatCurrency(totalDirectPaid)}
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                {directPaidTxs.length} contas liquidadas
+                {directPaidTxs.length} contas quitadas
               </div>
             </div>
 
@@ -806,7 +806,11 @@ export const CardsView: React.FC<CardsViewProps> = ({
                       {/* Botão de Toggle Pago / Pendente */}
                       <button
                         onClick={() => onTogglePaid && onTogglePaid(tx.id)}
-                        title={tx.isPaid ? 'Marcar como Pendente' : 'Marcar como Pago'}
+                        title={
+                          tx.isPaid
+                            ? 'Quitado — clique para marcar como pendente'
+                            : 'Marcar como quitado'
+                        }
                         className={`mt-0.5 p-1 rounded-lg transition ${
                           tx.isPaid
                             ? 'text-emerald-400 hover:text-emerald-300 bg-emerald-500/10'
@@ -850,15 +854,6 @@ export const CardsView: React.FC<CardsViewProps> = ({
                               <Repeat className="w-3 h-3" /> Recorrente
                             </span>
                           )}
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                              tx.isPaid
-                                ? 'bg-emerald-500/15 text-emerald-400'
-                                : 'bg-amber-500/15 text-amber-400'
-                            }`}
-                          >
-                            {tx.isPaid ? 'Pago' : 'Pendente'}
-                          </span>
                         </div>
 
                         <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">
@@ -880,12 +875,44 @@ export const CardsView: React.FC<CardsViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-3 flex-wrap shrink-0">
                       <div className="text-right">
-                        <div className="text-base font-bold text-white">
+                        <div
+                          className={`text-base font-bold ${
+                            tx.isPaid ? 'text-emerald-300' : 'text-white'
+                          }`}
+                        >
                           {formatCurrency(tx.amount)}
                         </div>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onTogglePaid && onTogglePaid(tx.id)}
+                        aria-pressed={tx.isPaid}
+                        title={
+                          tx.isPaid
+                            ? 'Quitado — clique para marcar como pendente'
+                            : 'Marcar como quitado'
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition ${
+                          tx.isPaid
+                            ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30'
+                            : 'bg-slate-950 border-amber-500/40 text-amber-300 hover:bg-emerald-500/15 hover:border-emerald-500/40 hover:text-emerald-300'
+                        }`}
+                      >
+                        {tx.isPaid ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Quitado
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3.5 h-3.5" />
+                            Marcar quitado
+                          </>
+                        )}
+                      </button>
 
                       <div className="flex items-center gap-1">
                         {onEditTransaction && (

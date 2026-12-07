@@ -571,7 +571,7 @@ export const MemberPersonalView: React.FC<MemberPersonalViewProps> = ({
                             : 'bg-slate-800 text-slate-400'
                         }`}
                       >
-                        {item.tx.isPaid ? 'Liquidado' : 'Pendente'}
+                        {item.tx.isPaid ? 'Quitado' : 'Pendente'}
                       </span>
                     </div>
                   </div>

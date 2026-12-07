@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   CheckCircle2,
   Circle,
+  Clock,
   CreditCard as CreditCardIcon,
   Edit2,
   FileText,
@@ -539,12 +540,14 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-4 pl-8 sm:pl-0">
+                  <div className="flex items-center justify-between sm:justify-end gap-3 flex-wrap pl-8 sm:pl-0">
                     <div className="text-right">
                       <div
                         className={`text-base font-bold ${
                           tx.type === 'income'
                             ? 'text-emerald-400'
+                            : tx.paymentMethod !== 'credit_card' && tx.isPaid
+                            ? 'text-emerald-300'
                             : 'text-white'
                         }`}
                       >
@@ -562,6 +565,36 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         </div>
                       )}
                     </div>
+
+                    {tx.type === 'expense' && tx.paymentMethod !== 'credit_card' && (
+                      <button
+                        type="button"
+                        onClick={() => onTogglePaid(tx.id)}
+                        aria-pressed={tx.isPaid}
+                        title={
+                          tx.isPaid
+                            ? 'Quitado — clique para marcar como pendente'
+                            : 'Marcar como quitado'
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition ${
+                          tx.isPaid
+                            ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30'
+                            : 'bg-slate-950 border-amber-500/40 text-amber-300 hover:bg-emerald-500/15 hover:border-emerald-500/40 hover:text-emerald-300'
+                        }`}
+                      >
+                        {tx.isPaid ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Quitado
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="w-3.5 h-3.5" />
+                            Quitar
+                          </>
+                        )}
+                      </button>
+                    )}
 
                     <div className="flex items-center gap-1">
                       <button

@@ -305,7 +305,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
             <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
               <span className="flex items-center gap-1 text-emerald-400">
-                <CheckCircle2 className="w-3.5 h-3.5" /> {directPaidCount} pagas
+                <CheckCircle2 className="w-3.5 h-3.5" /> {directPaidCount} quitadas
               </span>
               <span className="flex items-center gap-1 text-amber-400">
                 <Clock className="w-3.5 h-3.5" /> {directPendingCount} pendentes
