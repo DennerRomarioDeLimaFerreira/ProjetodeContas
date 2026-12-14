@@ -9,6 +9,8 @@ import {
   getUserLocalStorageStateKey,
 } from './utils/authService';
 import {
+  AlertTriangle,
+  CheckCircle2,
   LogOut,
   ChevronLeft,
   ChevronRight,
@@ -25,6 +27,7 @@ import {
   Target,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { BudgetsView } from './components/BudgetsView';
 import { CardsView } from './components/CardsView';
@@ -149,14 +152,23 @@ export function App() {
     }
   });
 
-  // Barra de Lançamento Rápido Inteligente
+  // Barra de Lançamento Rápido Inteligente e Aviso de Salvamento
   const [quickText, setQuickText] = useState('');
   const [quickFeedback, setQuickFeedback] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<{
+    message: string;
+    targetMonth: string;
+    isDifferentMonth: boolean;
+  } | null>(null);
+  const saveNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sincronização na Nuvem (Neon PostgreSQL)
   const [cloudStatus, setCloudStatus] = useState<'connecting' | 'synced' | 'saving' | 'offline'>('connecting');
   const isInitialCloudLoadDone = useRef(false);
   const skipNextCloudSave = useRef(false);
+  const hasPendingCloudSaveRef = useRef(false);
+  const latestStateRef = useRef<FinanceState>(state);
+  const retryCloudSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const syncFromCloud = async (activeSession?: AuthSession | null) => {
     const currentSession = activeSession !== undefined ? activeSession : session;
@@ -212,13 +224,48 @@ export function App() {
     }
   };
 
+  const pushLocalStateToCloud = async (activeSession?: AuthSession | null) => {
+    const currentSession = activeSession !== undefined ? activeSession : session;
+    if (!currentSession) return;
+    if (currentSession.user.role !== 'ROOT' && currentSession.user.linkedMemberId) {
+      return;
+    }
+    try {
+      setCloudStatus('saving');
+      const currentStoreKey = getStoreKeyForUser(currentSession.user);
+      await saveCloudFinanceState(latestStateRef.current, currentStoreKey);
+      hasPendingCloudSaveRef.current = false;
+      setCloudStatus('synced');
+    } catch (err) {
+      console.error('Erro ao salvar estado no Neon Cloud DB:', err);
+      setCloudStatus('offline');
+    }
+  };
+
+  useEffect(() => {
+    latestStateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasPendingCloudSaveRef.current) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
+
   useEffect(() => {
     if (session) {
       isInitialCloudLoadDone.current = false;
       skipNextCloudSave.current = true;
+      hasPendingCloudSaveRef.current = false;
       setState(loadStateForSession(session));
       syncFromCloud(session);
     } else {
+      hasPendingCloudSaveRef.current = false;
       setState(createInitialFinanceState());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,6 +273,7 @@ export function App() {
 
   useEffect(() => {
     if (!session) return;
+    latestStateRef.current = state;
     try {
       const userKey = getUserLocalStorageStateKey(session.user);
       localStorage.setItem(userKey, JSON.stringify(state));
@@ -244,19 +292,49 @@ export function App() {
       return;
     }
 
+    hasPendingCloudSaveRef.current = true;
+    if (retryCloudSaveTimerRef.current) {
+      clearTimeout(retryCloudSaveTimerRef.current);
+      retryCloudSaveTimerRef.current = null;
+    }
+
+    let cancelled = false;
     const timer = setTimeout(async () => {
+      const currentStoreKey = getStoreKeyForUser(session.user);
       try {
         setCloudStatus('saving');
-        const currentStoreKey = getStoreKeyForUser(session.user);
-        await saveCloudFinanceState(state, currentStoreKey);
-        setCloudStatus('synced');
+        await saveCloudFinanceState(latestStateRef.current, currentStoreKey);
+        if (!cancelled) {
+          hasPendingCloudSaveRef.current = false;
+          setCloudStatus('synced');
+        }
       } catch (err) {
         console.error('Erro ao salvar estado no Neon Cloud DB:', err);
-        setCloudStatus('offline');
+        if (!cancelled) {
+          setCloudStatus('offline');
+          retryCloudSaveTimerRef.current = setTimeout(async () => {
+            try {
+              setCloudStatus('saving');
+              await saveCloudFinanceState(latestStateRef.current, currentStoreKey);
+              hasPendingCloudSaveRef.current = false;
+              setCloudStatus('synced');
+            } catch (retryErr) {
+              console.error('Falha na tentativa automática de reenvio ao Neon:', retryErr);
+              setCloudStatus('offline');
+            }
+          }, 1500);
+        }
       }
-    }, 400);
+    }, 150);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      if (retryCloudSaveTimerRef.current) {
+        clearTimeout(retryCloudSaveTimerRef.current);
+        retryCloudSaveTimerRef.current = null;
+      }
+    };
   }, [state, session]);
 
   const monthTransactions = useMemo(
@@ -381,11 +459,14 @@ export function App() {
       }
 
       if (editingTx && savedTxs.length === 1) {
+        const exists = prev.transactions.some((t) => t.id === savedTxs[0].id);
         return {
           ...prev,
-          transactions: prev.transactions.map((t) =>
-            t.id === savedTxs[0].id ? savedTxs[0] : t
-          ),
+          transactions: exists
+            ? prev.transactions.map((t) =>
+                t.id === savedTxs[0].id ? savedTxs[0] : t
+              )
+            : [...prev.transactions, savedTxs[0]],
         };
       }
 
@@ -395,6 +476,23 @@ export function App() {
       };
     });
     setEditingTx(null);
+
+    if (savedTxs.length > 0) {
+      const firstTx = savedTxs[0];
+      const targetMonth = firstTx.competenceMonth;
+      const isDifferentMonth = targetMonth !== selectedMonth;
+      const message =
+        savedTxs.length === 1
+          ? `Lançamento salvo: ${firstTx.description} (${formatCurrency(firstTx.amount)}) em ${formatMonthLabel(targetMonth)}.`
+          : `${savedTxs.length} lançamentos salvos (${firstTx.description}) a partir de ${formatMonthLabel(targetMonth)}.`;
+      setSaveNotice({ message, targetMonth, isDifferentMonth });
+      if (saveNoticeTimerRef.current) {
+        clearTimeout(saveNoticeTimerRef.current);
+      }
+      saveNoticeTimerRef.current = setTimeout(() => {
+        setSaveNotice(null);
+      }, 7000);
+    }
   };
 
   const handleDeleteTransaction = (tx: Transaction, deleteGroup: boolean) => {
@@ -694,8 +792,18 @@ export function App() {
           {/* Ações Rápidas */}
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => syncFromCloud()}
-              title="Sincronizado com banco de dados na nuvem (Neon PostgreSQL) — clique para atualizar"
+              onClick={() => {
+                if (hasPendingCloudSaveRef.current || cloudStatus === 'offline') {
+                  pushLocalStateToCloud();
+                } else {
+                  syncFromCloud();
+                }
+              }}
+              title={
+                hasPendingCloudSaveRef.current || cloudStatus === 'offline'
+                  ? 'Existem alterações pendentes — clique para enviar ao banco na nuvem (Neon PostgreSQL)'
+                  : 'Sincronizado com banco de dados na nuvem (Neon PostgreSQL) — clique para atualizar'
+              }
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
                 cloudStatus === 'synced'
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
@@ -897,6 +1005,66 @@ export function App() {
 
       {/* Conteúdo Principal */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-24 sm:pb-8">
+        {cloudStatus === 'offline' && (
+          <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>
+                Falha ao salvar alterações na nuvem (Neon). Seus dados estão seguros localmente neste aparelho.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => pushLocalStateToCloud()}
+              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 font-bold transition shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Salvar na nuvem agora
+            </button>
+          </div>
+        )}
+
+        {saveNotice && (
+          <div
+            className={`mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 rounded-2xl border text-xs ${
+              saveNotice.isDifferentMonth
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-200'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2
+                className={`w-4 h-4 shrink-0 ${
+                  saveNotice.isDifferentMonth ? 'text-amber-400' : 'text-emerald-400'
+                }`}
+              />
+              <span className="font-medium">{saveNotice.message}</span>
+            </div>
+            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+              {saveNotice.isDifferentMonth && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedMonth(saveNotice.targetMonth);
+                    setSaveNotice(null);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition"
+                >
+                  Ir para {formatMonthLabel(saveNotice.targetMonth)}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSaveNotice(null)}
+                aria-label="Fechar aviso"
+                className="p-1 rounded-lg hover:bg-slate-800/60 text-slate-300 hover:text-white transition"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'dashboard' && (
           <DashboardView
             selectedMonth={selectedMonth}

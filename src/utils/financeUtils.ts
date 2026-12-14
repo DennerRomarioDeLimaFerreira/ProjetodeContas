@@ -56,7 +56,7 @@ export function normalizeCompetenceMonth(yearMonth: string): string {
   if (parts.length >= 2) {
     let year = parseInt(parts[0], 10);
     const month = parseInt(parts[1], 10);
-    if (isNaN(year) || year < 1000 || year > 9999) {
+    if (isNaN(year) || year < 1900 || year > 2100) {
       year = new Date().getFullYear();
     }
     const safeMonth = Math.min(12, Math.max(1, isNaN(month) ? 1 : month));
@@ -105,11 +105,11 @@ export function computeFirstCompetenceMonth(
   paymentMethod: PaymentMethod,
   card?: CreditCard
 ): string {
-  if (!purchaseDateISO || !/^\d{4}-\d{2}/.test(purchaseDateISO)) {
+  if (!purchaseDateISO || !/^(19|20)\d{2}-\d{2}/.test(purchaseDateISO)) {
     return getCurrentYearMonth();
   }
   const [y, m, d] = purchaseDateISO.split('-').map(Number);
-  if (!y || !m || y < 1000) return getCurrentYearMonth();
+  if (!y || !m || y < 1900 || y > 2100) return getCurrentYearMonth();
   const baseMonth = `${y}-${String(m).padStart(2, '0')}`;
 
   if (paymentMethod === 'credit_card' && card && typeof d === 'number' && d >= card.closingDay) {

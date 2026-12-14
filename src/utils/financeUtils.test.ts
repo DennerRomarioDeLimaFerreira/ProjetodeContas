@@ -67,9 +67,29 @@ describe('Finance Utilities — QA Financial Precision & Invariants', () => {
       expect(normalizeCompetenceMonth('202-12')).toMatch(/^\d{4}-12$/);
       expect(addMonths('202-12', 1)).toMatch(/^\d{4}-01$/);
 
-      // Datas truncadas durante digitação não quebram computeFirstCompetenceMonth
+      // Datas truncadas ou anos intermediários durante digitação não quebram computeFirstCompetenceMonth
       expect(computeFirstCompetenceMonth('202-11-19', 'credit_card')).toMatch(/^\d{4}-\d{2}$/);
       expect(computeFirstCompetenceMonth('', 'pix')).toMatch(/^\d{4}-\d{2}$/);
+      expect(normalizeCompetenceMonth('0002-12')).toBe(`${new Date().getFullYear()}-12`);
+      expect(computeFirstCompetenceMonth('0002-12-07', 'credit_card')).toBe(
+        `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`
+      );
+      expect(computeFirstCompetenceMonth('0202-12-07', 'credit_card')).toBe(
+        `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`
+      );
+
+      const santanderMock: CreditCard = {
+        id: 'card-test',
+        name: 'Santander',
+        brand: 'Santander',
+        lastDigits: '3599',
+        limit: 5000,
+        closingDay: 18,
+        dueDay: 25,
+        color: '#ff0000',
+        holderId: 'm1',
+      };
+      expect(computeFirstCompetenceMonth('2026-12-07', 'credit_card', santanderMock)).toBe('2026-12');
     });
   });
 

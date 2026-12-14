@@ -117,6 +117,7 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   // Proteção QA contra reset de inputs durante sincronização em background
   const prevOpenRef = useRef(false);
   const prevEditingIdRef = useRef<string | null>(null);
+  const hasManualCompetenceRef = useRef(false);
 
   useEffect(() => {
     const currentEditingId = editingTransaction?.id || null;
@@ -127,6 +128,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     prevEditingIdRef.current = currentEditingId;
 
     if (!justOpened && !switchedTx) return;
+
+    hasManualCompetenceRef.current = false;
 
     const allMemberIds = members.map((m) => m.id);
 
@@ -657,9 +660,8 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                     const newDate = e.target.value;
                     setDate(newDate);
                     if (
-                      /^\d{4}-\d{2}-\d{2}$/.test(newDate) &&
-                      (installments > 1 ||
-                        newDate.slice(0, 7) < getTodayISO().slice(0, 7))
+                      !hasManualCompetenceRef.current &&
+                      /^(19|20)\d{2}-\d{2}-\d{2}$/.test(newDate)
                     ) {
                       setFirstCompetenceOverride(
                         computeFirstCompetenceMonth(
@@ -941,9 +943,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       </label>
                       <select
                         value={firstCompetence}
-                        onChange={(e) =>
-                          setFirstCompetenceOverride(e.target.value)
-                        }
+                        onChange={(e) => {
+                          hasManualCompetenceRef.current = true;
+                          setFirstCompetenceOverride(e.target.value);
+                        }}
                         className="w-full bg-slate-900 border border-emerald-500/40 rounded-xl px-3 py-2 text-sm font-semibold text-emerald-200 focus:outline-none focus:border-emerald-500"
                       >
                         {competenceOptions.map((m) => (
@@ -1073,9 +1076,10 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
                       </label>
                       <select
                         value={firstCompetence}
-                        onChange={(e) =>
-                          setFirstCompetenceOverride(e.target.value)
-                        }
+                        onChange={(e) => {
+                          hasManualCompetenceRef.current = true;
+                          setFirstCompetenceOverride(e.target.value);
+                        }}
                         className="w-full bg-slate-900 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-emerald-200 focus:outline-none focus:border-emerald-500"
                       >
                         {competenceOptions.map((m) => (
