@@ -90,8 +90,8 @@ export const SharedView: React.FC<SharedViewProps> = ({
     totalSharedExpenses,
     totalIndividualExpenses,
     totalCardsInvoice,
-    // totalDirectExpenses unused or used
-    totalDirectExpenses,
+    totalDirectOpenExpenses,
+    totalDirectPaidExpenses,
   } = calculateMonthlySettlement(monthTransactions, members, settlementPairs, cards);
 
   const cardMap = Object.fromEntries(cards.map((c) => [c.id, c]));
@@ -502,7 +502,19 @@ export const SharedView: React.FC<SharedViewProps> = ({
                 <Scale className="w-4 h-4" />
                 Acertos Diretos (Fora do Cartão)
               </div>
-              <div className="text-[11px] text-slate-400 font-medium mb-1">Total fora de cartão: <strong className="text-slate-200">{formatCurrency(totalDirectExpenses)}</strong></div>
+              <div className="text-[11px] text-slate-400 font-medium mb-1">
+                Em aberto fora do cartão:{' '}
+                <strong className="text-slate-200">{formatCurrency(totalDirectOpenExpenses)}</strong>
+                {totalDirectPaidExpenses > 0 && (
+                  <>
+                    {' '}
+                    · Quitado:{' '}
+                    <strong className="text-emerald-300">
+                      {formatCurrency(totalDirectPaidExpenses)}
+                    </strong>
+                  </>
+                )}
+              </div>
               <h3 className="text-base font-bold text-white mb-1">
                 Contas da Casa Pagas no Pix / À Vista
               </h3>

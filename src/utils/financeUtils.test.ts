@@ -5,6 +5,7 @@ import {
   computeFirstCompetenceMonth,
   calculateTransactionShares,
   calculateCardInvoiceBreakdowns,
+  calculateMonthlySettlement,
   addMonths,
   normalizeCompetenceMonth,
 } from './financeUtils';
@@ -274,6 +275,221 @@ describe('Finance Utilities — QA Financial Precision & Invariants', () => {
       const dennerShareC6 = c6Breakdown?.memberShares.find((s) => s.memberId === 'm1');
       expect(dennerShareC6?.totalShare).toBe(80);
       expect(c6Breakdown?.memberShares.find((s) => s.memberId === 'm2')?.totalShare).toBe(0);
+    });
+  });
+
+  describe('calculateMonthlySettlement — Abatimento de Lançamentos Quitados Fora do Cartão', () => {
+    const members: Member[] = [
+      { id: 'm1', name: 'Denner', role: 'Titular', avatarColor: '#10b981', monthlyIncome: 5000 },
+      { id: 'm2', name: 'Carla', role: 'Parceira', avatarColor: '#3b82f6', monthlyIncome: 5000 },
+    ];
+
+    const cards: CreditCard[] = [
+      {
+        id: 'card-inter',
+        name: 'Inter',
+        holderId: 'm1',
+        closingDay: 5,
+        dueDay: 12,
+        limit: 5000,
+        color: '#f97316',
+        brand: 'Mastercard',
+      },
+    ];
+
+    it('deve descontar da cota fora do cartão e do saldo direto quando o lançamento estiver quitado (isPaid: true)', () => {
+      const transactions: Transaction[] = [
+        // Cartão (continua na cota de cartões mesmo com isPaid: true)
+        {
+          id: 'tx-card-1',
+          description: 'Mercado no Cartão',
+          amount: 200,
+          date: '2026-12-01',
+          categoryId: 'cat-mercado',
+          type: 'expense',
+          paymentMethod: 'credit_card',
+          cardId: 'card-inter',
+          paidById: 'm1',
+          competenceMonth: '2026-12',
+          splitType: 'shared_equal',
+          isPaid: true,
+        },
+        // Fora do cartão quitado (deve ser abatido da cota fora do cartão e do saldo líquido)
+        {
+          id: 'tx-pix-paid',
+          description: 'Internet (Quitada)',
+          amount: 120,
+          date: '2026-12-02',
+          categoryId: 'cat-internet',
+          type: 'expense',
+          paymentMethod: 'pix',
+          paidById: 'm1',
+          competenceMonth: '2026-12',
+          splitType: 'shared_equal',
+          isPaid: true,
+        },
+        // Fora do cartão pendente (deve permanecer na cota fora do cartão)
+        {
+          id: 'tx-boleto-open',
+          description: 'Energia (Em aberto)',
+          amount: 100,
+          date: '2026-12-03',
+          categoryId: 'cat-energia',
+          type: 'expense',
+          paymentMethod: 'boleto',
+          paidById: 'm1',
+          competenceMonth: '2026-12',
+          splitType: 'shared_equal',
+          isPaid: false,
+        },
+      ];
+
+      const result = calculateMonthlySettlement(transactions, members, [], cards);
+      const denner = result.summaries.find((s) => s.member.id === 'm1')!;
+      const carla = result.summaries.find((s) => s.member.id === 'm2')!;
+
+      // Cartão: 100 para cada
+      expect(denner.cardsResponsibility).toBe(100);
+      expect(carla.cardsResponsibility).toBe(100);
+
+      // Fora do cartão: apenas os R$ 100 em aberto (50 para cada), R$ 120 quitado foi abatido
+      expect(denner.directResponsibility).toBe(50);
+      expect(carla.directResponsibility).toBe(50);
+
+      // Custo total no mês acompanha cartão + fora do cartão em aberto
+      expect(denner.fairShareResponsibility).toBe(150);
+      expect(carla.fairShareResponsibility).toBe(150);
+
+      // Saldo direto e transferência consideram apenas os R$ 100 em aberto pagos por Denner
+      expect(denner.directNetBalance).toBe(50);
+      expect(carla.directNetBalance).toBe(-50);
+      expect(result.transfers).toHaveLength(1);
+      expect(result.transfers[0].amount).toBe(50);
+
+      // Totais bruto, em aberto e quitado fora do cartão
+      expect(result.totalDirectExpenses).toBe(220);
+      expect(result.totalDirectOpenExpenses).toBe(100);
+      expect(result.totalDirectPaidExpenses).toBe(120);
+    });
+
+    it('deve zerar cotas e transferências diretas quando todos os lançamentos fora do cartão estiverem quitados, mantendo o cartão intacto', () => {
+      const transactions: Transaction[] = [
+        {
+          id: 'tx-card-only',
+          description: 'Supermercado',
+          amount: 300,
+          date: '2026-12-04',
+          categoryId: 'cat-mercado',
+          type: 'expense',
+          paymentMethod: 'credit_card',
+          cardId: 'card-inter',
+          paidById: 'm1',
+          competenceMonth: '2026-12',
+          splitType: 'shared_equal',
+          isPaid: false,
+        },
+        {
+          id: 'tx-pix-all-paid',
+          description: 'Aluguel',
+          amount: 1000,
+          date: '2026-12-05',
+          categoryId: 'cat-moradia',
+          type: 'expense',
+          paymentMethod: 'pix',
+          paidById: 'm1',
+          competenceMonth: '2026-12',
+          splitType: 'shared_equal',
+          isPaid: true,
+        },
+      ];
+
+      const result = calculateMonthlySettlement(transactions, members, [], cards);
+      const denner = result.summaries.find((s) => s.member.id === 'm1')!;
+      const carla = result.summaries.find((s) => s.member.id === 'm2')!;
+
+      expect(denner.directResponsibility).toBe(0);
+      expect(carla.directResponsibility).toBe(0);
+      expect(denner.directNetBalance).toBe(0);
+      expect(carla.directNetBalance).toBe(0);
+      expect(result.transfers).toEqual([]);
+      expect(result.totalDirectOpenExpenses).toBe(0);
+      expect(result.totalDirectPaidExpenses).toBe(1000);
+      expect(result.totalDirectExpenses).toBe(1000);
+
+      // Cartão permanece intacto
+      expect(denner.cardsResponsibility).toBe(150);
+      expect(carla.cardsResponsibility).toBe(150);
+      expect(denner.fairShareResponsibility).toBe(150);
+      expect(carla.fairShareResponsibility).toBe(150);
+    });
+
+    it('deve abater lançamento individual fora do cartão quitado apenas da cota do beneficiário sem afetar outro membro ou cartão', () => {
+      const transactions: Transaction[] = [
+        {
+          id: 'tx-card-shared',
+          description: 'Farmácia Cartão',
+          amount: 100,
+          date: '2026-12-06',
+          categoryId: 'cat-saude',
+          type: 'expense',
+          paymentMethod: 'credit_card',
+          cardId: 'card-inter',
+          paidById: 'm1',
+          competenceMonth: '2026-12',
+          splitType: 'shared_equal',
+          isPaid: false,
+        },
+        {
+          id: 'tx-indiv-paid-m2',
+          description: 'Academia Carla (Quitada)',
+          amount: 180,
+          date: '2026-12-07',
+          categoryId: 'cat-saude',
+          type: 'expense',
+          paymentMethod: 'pix',
+          paidById: 'm1',
+          usedById: 'm2',
+          beneficiaryId: 'm2',
+          competenceMonth: '2026-12',
+          splitType: 'individual',
+          isPaid: true,
+        },
+        {
+          id: 'tx-indiv-open-m2',
+          description: 'Curso Carla (Em aberto)',
+          amount: 90,
+          date: '2026-12-08',
+          categoryId: 'cat-educacao',
+          type: 'expense',
+          paymentMethod: 'boleto',
+          paidById: 'm1',
+          usedById: 'm2',
+          beneficiaryId: 'm2',
+          competenceMonth: '2026-12',
+          splitType: 'individual',
+          isPaid: false,
+        },
+      ];
+
+      const result = calculateMonthlySettlement(transactions, members, [], cards);
+      const denner = result.summaries.find((s) => s.member.id === 'm1')!;
+      const carla = result.summaries.find((s) => s.member.id === 'm2')!;
+
+      expect(denner.cardsResponsibility).toBe(50);
+      expect(carla.cardsResponsibility).toBe(50);
+
+      expect(denner.directResponsibility).toBe(0);
+      expect(carla.directResponsibility).toBe(90);
+
+      expect(denner.fairShareResponsibility).toBe(50);
+      expect(carla.fairShareResponsibility).toBe(140);
+
+      expect(denner.directNetBalance).toBe(90);
+      expect(carla.directNetBalance).toBe(-90);
+      expect(result.transfers).toHaveLength(1);
+      expect(result.transfers[0].fromMember.id).toBe('m2');
+      expect(result.transfers[0].toMember.id).toBe('m1');
+      expect(result.transfers[0].amount).toBe(90);
     });
   });
 });

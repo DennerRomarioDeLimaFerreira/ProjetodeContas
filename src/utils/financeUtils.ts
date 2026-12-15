@@ -218,13 +218,13 @@ export function calculateTransactionShares(
 export interface MemberBalanceSummary {
   member: Member;
   paidOutOfPocket: number;       // Total desembolsado diretamente (ou fatura já paga se titular)
-  fairShareResponsibility: number; // Custo justo total do membro no mês (cartões + diretos)
+  fairShareResponsibility: number; // Custo justo total em aberto no mês (cartões + diretos em aberto)
   sharedResponsibility: number;    // Apenas a parte dele nos gastos compartilhados
   individualResponsibility: number; // Apenas gastos individuais dele
-  netBalance: number;              // Saldo líquido direto (apenas de contas fora do cartão)
+  netBalance: number;              // Saldo líquido direto (apenas de contas fora do cartão em aberto)
   cardsResponsibility: number;     // Total que deve destinar para faturas de cartão
-  directResponsibility: number;    // Total devido em contas diretas (Pix/Dinheiro)
-  directNetBalance: number;        // Saldo de acerto direto entre pessoas
+  directResponsibility: number;    // Total devido em contas diretas em aberto (Pix/Dinheiro, exclui isPaid: true)
+  directNetBalance: number;        // Saldo de acerto direto entre pessoas (exclui contas diretas quitadas)
 }
 
 export interface TransferSuggestion {
@@ -325,6 +325,8 @@ export function calculateMonthlySettlement(
   totalIndividualExpenses: number;
   totalCardsInvoice: number;
   totalDirectExpenses: number;
+  totalDirectOpenExpenses: number;
+  totalDirectPaidExpenses: number;
 } {
   const expenses = transactions.filter((t) => t.type === 'expense');
 
@@ -350,12 +352,17 @@ export function calculateMonthlySettlement(
   // 2. Despesas diretas (fora de cartão de crédito: Pix, dinheiro, débito, boleto)
   const directExpenses = expenses.filter((t) => t.paymentMethod !== 'credit_card');
   const totalDirectExpenses = directExpenses.reduce((acc, t) => acc + t.amount, 0);
+  const totalDirectOpenExpenses = directExpenses
+    .filter((t) => !t.isPaid)
+    .reduce((acc, t) => acc + t.amount, 0);
+  const totalDirectPaidExpenses = directExpenses
+    .filter((t) => t.isPaid)
+    .reduce((acc, t) => acc + t.amount, 0);
 
   const directPaidMap: Record<string, number> = {};
   const directFairShareMap: Record<string, number> = {};
   const sharedRespMap: Record<string, number> = {};
   const individualRespMap: Record<string, number> = {};
-  const fairShareMap: Record<string, number> = {};
   const allPaidOutOfPocketMap: Record<string, number> = {};
 
   members.forEach((m) => {
@@ -363,7 +370,6 @@ export function calculateMonthlySettlement(
     directFairShareMap[m.id] = 0;
     sharedRespMap[m.id] = 0;
     individualRespMap[m.id] = 0;
-    fairShareMap[m.id] = 0;
     allPaidOutOfPocketMap[m.id] = 0;
   });
 
@@ -387,7 +393,7 @@ export function calculateMonthlySettlement(
         (allPaidOutOfPocketMap[payerId] || 0) + tx.amount;
     }
 
-    if (tx.paymentMethod !== 'credit_card') {
+    if (tx.paymentMethod !== 'credit_card' && !tx.isPaid) {
       if (payerId) {
         directPaidMap[payerId] = (directPaidMap[payerId] || 0) + tx.amount;
       }
@@ -395,14 +401,13 @@ export function calculateMonthlySettlement(
 
     members.forEach((m) => {
       const share = shares[m.id] || 0;
-      fairShareMap[m.id] += share;
       if (isIndiv) {
         individualRespMap[m.id] += share;
       } else {
         sharedRespMap[m.id] += share;
       }
 
-      if (tx.paymentMethod !== 'credit_card') {
+      if (tx.paymentMethod !== 'credit_card' && !tx.isPaid) {
         directFairShareMap[m.id] += share;
       }
     });
@@ -421,13 +426,13 @@ export function calculateMonthlySettlement(
     const cardsResp = memberCardsRespMap[m.id] || 0;
     const directResp = directFairShareMap[m.id] || 0;
     const directPaid = directPaidMap[m.id] || 0;
-    // O saldo a pagar/receber entre pessoas é APENAS o de despesas diretas!
+    // O saldo a pagar/receber entre pessoas é APENAS o de despesas diretas em aberto!
     const directNetBalance = directPaid - directResp;
 
     return {
       member: m,
       paidOutOfPocket: allPaidOutOfPocketMap[m.id] || 0,
-      fairShareResponsibility: fairShareMap[m.id] || 0,
+      fairShareResponsibility: cardsResp + directResp,
       sharedResponsibility: sharedRespMap[m.id] || 0,
       individualResponsibility: individualRespMap[m.id] || 0,
       netBalance: directNetBalance,
@@ -480,6 +485,8 @@ export function calculateMonthlySettlement(
     totalIndividualExpenses,
     totalCardsInvoice,
     totalDirectExpenses,
+    totalDirectOpenExpenses,
+    totalDirectPaidExpenses,
   };
 }
 

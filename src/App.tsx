@@ -403,7 +403,7 @@ export function App() {
           quickPreview.installments > 1
             ? quickPreview.installments
             : undefined,
-        isPaid: quickPreview.paymentMethod !== 'credit_card',
+        isPaid: false,
       });
     }
 

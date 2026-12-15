@@ -135,7 +135,7 @@ export const ImportExportModal: React.FC<ImportExportModalProps> = ({
         participantIds: isIndiv ? [effectivePayer] : allMemberIds,
         installmentCurrent: row.installmentCurrent,
         installmentTotal: row.installmentTotal,
-        isPaid: importPaymentMethod !== 'credit_card',
+        isPaid: false,
       };
     });
 
