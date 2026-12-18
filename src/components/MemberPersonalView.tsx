@@ -94,6 +94,7 @@ export const MemberPersonalView: React.FC<MemberPersonalViewProps> = ({
         individualResponsibility: 0,
         netBalance: 0,
         cardsResponsibility: 0,
+        cardsPaidResponsibility: 0,
         directResponsibility: 0,
         directNetBalance: 0,
       }

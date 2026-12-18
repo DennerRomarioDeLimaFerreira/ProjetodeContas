@@ -89,7 +89,8 @@ export const SharedView: React.FC<SharedViewProps> = ({
     cardBreakdowns,
     totalSharedExpenses,
     totalIndividualExpenses,
-    totalCardsInvoice,
+    totalCardsOpenInvoice,
+    totalCardsPaidInvoice,
     totalDirectOpenExpenses,
     totalDirectPaidExpenses,
   } = calculateMonthlySettlement(monthTransactions, members, settlementPairs, cards);
@@ -197,10 +198,15 @@ export const SharedView: React.FC<SharedViewProps> = ({
             </div>
           </div>
           <div className="bg-slate-900 border border-slate-800 px-3.5 py-1.5 rounded-xl text-right">
-            <span className="text-[11px] text-slate-400 block">Total em Faturas</span>
+            <span className="text-[11px] text-slate-400 block">Em Aberto em Faturas</span>
             <span className="text-sm font-bold text-violet-300">
-              {formatCurrency(totalCardsInvoice)}
+              {formatCurrency(totalCardsOpenInvoice)}
             </span>
+            {totalCardsPaidInvoice > 0 && (
+              <span className="text-[10px] text-emerald-300 font-semibold block mt-0.5">
+                Quitado: {formatCurrency(totalCardsPaidInvoice)}
+              </span>
+            )}
           </div>
         </div>
 
@@ -448,6 +454,15 @@ export const SharedView: React.FC<SharedViewProps> = ({
                         {formatCurrency(sum.cardsResponsibility)}
                       </span>
                     </div>
+
+                    {sum.cardsPaidResponsibility > 0 && (
+                      <div className="flex justify-between text-[11px] text-emerald-400/90">
+                        <span>Quitado em cartões:</span>
+                        <span className="font-semibold">
+                          {formatCurrency(sum.cardsPaidResponsibility)}
+                        </span>
+                      </div>
+                    )}
 
                     <div className="flex justify-between text-slate-400">
                       <span className="flex items-center gap-1">

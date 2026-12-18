@@ -299,7 +299,7 @@ describe('Finance Utilities — QA Financial Precision & Invariants', () => {
 
     it('deve descontar da cota fora do cartão e do saldo direto quando o lançamento estiver quitado (isPaid: true)', () => {
       const transactions: Transaction[] = [
-        // Cartão (continua na cota de cartões mesmo com isPaid: true)
+        // Cartão em aberto (mantém na cota de cartões)
         {
           id: 'tx-card-1',
           description: 'Mercado no Cartão',
@@ -312,7 +312,7 @@ describe('Finance Utilities — QA Financial Precision & Invariants', () => {
           paidById: 'm1',
           competenceMonth: '2026-12',
           splitType: 'shared_equal',
-          isPaid: true,
+          isPaid: false,
         },
         // Fora do cartão quitado (deve ser abatido da cota fora do cartão e do saldo líquido)
         {
@@ -490,6 +490,127 @@ describe('Finance Utilities — QA Financial Precision & Invariants', () => {
       expect(result.transfers[0].fromMember.id).toBe('m2');
       expect(result.transfers[0].toMember.id).toBe('m1');
       expect(result.transfers[0].amount).toBe(90);
+    });
+
+    it('deve abater da cota de cartões e do total no mês as faturas de cartão já quitadas (isPaid: true), mantendo apenas faturas em aberto', () => {
+      const twoCards: CreditCard[] = [
+        {
+          id: 'card-santander',
+          name: 'Santander',
+          holderId: 'm1',
+          closingDay: 18,
+          dueDay: 25,
+          limit: 10000,
+          color: '#ff0000',
+          brand: 'Santander',
+        },
+        {
+          id: 'card-bradesco',
+          name: 'Bradesco',
+          holderId: 'm1',
+          closingDay: 14,
+          dueDay: 25,
+          limit: 8000,
+          color: '#ff8080',
+          brand: 'Bradesco',
+        },
+      ];
+
+      const transactions: Transaction[] = [
+        // Santander em aberto: Denner 1000, Carla 500
+        {
+          id: 'tx-sant-1',
+          description: 'Compra Santander Denner',
+          amount: 1000,
+          date: '2026-12-01',
+          categoryId: 'cat-compras',
+          type: 'expense',
+          paymentMethod: 'credit_card',
+          cardId: 'card-santander',
+          paidById: 'm1',
+          usedById: 'm1',
+          beneficiaryId: 'm1',
+          competenceMonth: '2026-12',
+          splitType: 'individual',
+          isPaid: false,
+        },
+        {
+          id: 'tx-sant-2',
+          description: 'Compra Santander Carla',
+          amount: 500,
+          date: '2026-12-02',
+          categoryId: 'cat-compras',
+          type: 'expense',
+          paymentMethod: 'credit_card',
+          cardId: 'card-santander',
+          paidById: 'm1',
+          usedById: 'm2',
+          beneficiaryId: 'm2',
+          competenceMonth: '2026-12',
+          splitType: 'individual',
+          isPaid: false,
+        },
+        // Bradesco quitado: Denner 1800, Carla 400
+        {
+          id: 'tx-brad-1',
+          description: 'Compra Bradesco Denner',
+          amount: 1800,
+          date: '2026-12-03',
+          categoryId: 'cat-compras',
+          type: 'expense',
+          paymentMethod: 'credit_card',
+          cardId: 'card-bradesco',
+          paidById: 'm1',
+          usedById: 'm1',
+          beneficiaryId: 'm1',
+          competenceMonth: '2026-12',
+          splitType: 'individual',
+          isPaid: true,
+        },
+        {
+          id: 'tx-brad-2',
+          description: 'Compra Bradesco Carla',
+          amount: 400,
+          date: '2026-12-04',
+          categoryId: 'cat-compras',
+          type: 'expense',
+          paymentMethod: 'credit_card',
+          cardId: 'card-bradesco',
+          paidById: 'm1',
+          usedById: 'm2',
+          beneficiaryId: 'm2',
+          competenceMonth: '2026-12',
+          splitType: 'individual',
+          isPaid: true,
+        },
+      ];
+
+      const result = calculateMonthlySettlement(transactions, members, [], twoCards);
+      const denner = result.summaries.find((s) => s.member.id === 'm1')!;
+      const carla = result.summaries.find((s) => s.member.id === 'm2')!;
+
+      // Apenas Santander em aberto entra em cardsResponsibility e fairShareResponsibility
+      expect(denner.cardsResponsibility).toBe(1000);
+      expect(carla.cardsResponsibility).toBe(500);
+      expect(denner.fairShareResponsibility).toBe(1000);
+      expect(carla.fairShareResponsibility).toBe(500);
+
+      // Bradesco quitado fica contabilizado em cardsPaidResponsibility
+      expect(denner.cardsPaidResponsibility).toBe(1800);
+      expect(carla.cardsPaidResponsibility).toBe(400);
+
+      // Totais de faturas
+      expect(result.totalCardsOpenInvoice).toBe(1500);
+      expect(result.totalCardsPaidInvoice).toBe(2200);
+      expect(result.totalCardsInvoice).toBe(3700);
+
+      // Breakdown histórico das faturas permanece preservado
+      const sant = result.cardBreakdowns.find((b) => b.card.id === 'card-santander');
+      const brad = result.cardBreakdowns.find((b) => b.card.id === 'card-bradesco');
+      expect(sant?.isPaid).toBe(false);
+      expect(sant?.invoiceTotal).toBe(1500);
+      expect(brad?.isPaid).toBe(true);
+      expect(brad?.invoiceTotal).toBe(2200);
     });
   });
 });

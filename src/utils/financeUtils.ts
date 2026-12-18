@@ -222,7 +222,8 @@ export interface MemberBalanceSummary {
   sharedResponsibility: number;    // Apenas a parte dele nos gastos compartilhados
   individualResponsibility: number; // Apenas gastos individuais dele
   netBalance: number;              // Saldo líquido direto (apenas de contas fora do cartão em aberto)
-  cardsResponsibility: number;     // Total que deve destinar para faturas de cartão
+  cardsResponsibility: number;     // Total em aberto que deve destinar para faturas de cartão (exclui faturas já quitadas)
+  cardsPaidResponsibility: number; // Total de cotas em faturas de cartão já quitadas
   directResponsibility: number;    // Total devido em contas diretas em aberto (Pix/Dinheiro, exclui isPaid: true)
   directNetBalance: number;        // Saldo de acerto direto entre pessoas (exclui contas diretas quitadas)
 }
@@ -324,6 +325,8 @@ export function calculateMonthlySettlement(
   totalSharedExpenses: number;
   totalIndividualExpenses: number;
   totalCardsInvoice: number;
+  totalCardsOpenInvoice: number;
+  totalCardsPaidInvoice: number;
   totalDirectExpenses: number;
   totalDirectOpenExpenses: number;
   totalDirectPaidExpenses: number;
@@ -336,16 +339,29 @@ export function calculateMonthlySettlement(
     (acc, b) => acc + b.invoiceTotal,
     0
   );
+  const totalCardsOpenInvoice = cardBreakdowns
+    .filter((b) => !b.isPaid)
+    .reduce((acc, b) => acc + b.invoiceTotal, 0);
+  const totalCardsPaidInvoice = cardBreakdowns
+    .filter((b) => b.isPaid)
+    .reduce((acc, b) => acc + b.invoiceTotal, 0);
 
-  // Mapeia cotas de cartões por membro
+  // Mapeia cotas de cartões em aberto e já quitados por membro
   const memberCardsRespMap: Record<string, number> = {};
+  const memberCardsPaidMap: Record<string, number> = {};
   members.forEach((m) => {
     memberCardsRespMap[m.id] = 0;
+    memberCardsPaidMap[m.id] = 0;
   });
   cardBreakdowns.forEach((cb) => {
     cb.memberShares.forEach((ms) => {
-      memberCardsRespMap[ms.memberId] =
-        (memberCardsRespMap[ms.memberId] || 0) + ms.totalShare;
+      if (cb.isPaid) {
+        memberCardsPaidMap[ms.memberId] =
+          (memberCardsPaidMap[ms.memberId] || 0) + ms.totalShare;
+      } else {
+        memberCardsRespMap[ms.memberId] =
+          (memberCardsRespMap[ms.memberId] || 0) + ms.totalShare;
+      }
     });
   });
 
@@ -437,6 +453,7 @@ export function calculateMonthlySettlement(
       individualResponsibility: individualRespMap[m.id] || 0,
       netBalance: directNetBalance,
       cardsResponsibility: cardsResp,
+      cardsPaidResponsibility: memberCardsPaidMap[m.id] || 0,
       directResponsibility: directResp,
       directNetBalance,
     };
@@ -484,6 +501,8 @@ export function calculateMonthlySettlement(
     totalSharedExpenses,
     totalIndividualExpenses,
     totalCardsInvoice,
+    totalCardsOpenInvoice,
+    totalCardsPaidInvoice,
     totalDirectExpenses,
     totalDirectOpenExpenses,
     totalDirectPaidExpenses,
